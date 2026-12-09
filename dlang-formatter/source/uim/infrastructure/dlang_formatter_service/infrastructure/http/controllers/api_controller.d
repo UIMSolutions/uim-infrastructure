@@ -6,6 +6,12 @@ import uim.infrastructure.dlang_formatter_service.application.usecases.format_so
     FormatSourceUseCase;
 import uim.infrastructure.dlang_formatter_service.application.usecases.list_profiles :
     ListProfilesUseCase;
+import uim.infrastructure.dlang_formatter_service.domain.entities.format_result :
+    FormatRequest, FormatResult, FormatterProfile;
+import uim.infrastructure.dlang_formatter_service.domain.ports.formatter.formatter_gateway :
+    IFormatterGateway;
+import uim.infrastructure.dlang_formatter_service.infrastructure.http.security.auth_guard :
+    AuthGuard;
 import vibe.data.json : Json, parseJsonString, serializeToJsonString;
 import vibe.http.common : HTTPStatus;
 import vibe.http.router : URLRouter;
@@ -15,10 +21,12 @@ import vibe.stream.operations : readAllUTF8;
 class ApiController {
     private FormatSourceUseCase formatUseCase;
     private ListProfilesUseCase listProfilesUseCase;
+    private AuthGuard authGuard;
 
-    this(FormatSourceUseCase formatUseCase, ListProfilesUseCase listProfilesUseCase) {
+    this(FormatSourceUseCase formatUseCase, ListProfilesUseCase listProfilesUseCase, AuthGuard authGuard) {
         this.formatUseCase = formatUseCase;
         this.listProfilesUseCase = listProfilesUseCase;
+        this.authGuard = authGuard;
     }
 
     void registerRoutes(URLRouter router) {
@@ -32,10 +40,18 @@ class ApiController {
     }
 
     void listProfiles(HTTPServerRequest req, HTTPServerResponse res) {
+        if (!authGuard.authorizeApi(req, res)) {
+            return;
+        }
+
         writeJson(res, serializeToJsonString(listProfilesUseCase.execute()), HTTPStatus.ok);
     }
 
     void formatSource(HTTPServerRequest req, HTTPServerResponse res) {
+        if (!authGuard.authorizeApi(req, res)) {
+            return;
+        }
+
         try {
             auto payload = parseJsonString(req.bodyReader.readAllUTF8());
             auto result = formatUseCase.execute(
@@ -73,4 +89,33 @@ class ApiController {
     private void writeJson(HTTPServerResponse res, string body_, HTTPStatus status) {
         res.writeBody(body_, cast(int) status, "application/json");
     }
+}
+
+unittest {
+    import vibe.data.json : parseJsonString;
+
+    class DummyGateway : IFormatterGateway {
+        override FormatResult format(FormatRequest request, FormatterProfile profile) {
+            return FormatResult(
+                true,
+                0,
+                request.sourceCode,
+                "",
+                "",
+                profile.executable
+            );
+        }
+    }
+
+    auto profiles = [FormatterProfile("default", "dfmt", [])];
+    auto useCase = new FormatSourceUseCase(
+        new DummyGateway,
+        profiles
+    );
+    auto listProfiles = new ListProfilesUseCase(profiles);
+    auto controller = new ApiController(useCase, listProfiles, new AuthGuard("none", "", "optional", ""));
+
+    auto j = parseJsonString(`{"sourceCode":"module x;","profile":"default"}`);
+    assert(controller.requiredString(j, "sourceCode") == "module x;");
+    assert(controller.optionalString(j, "fileName", "snippet.d") == "snippet.d");
 }

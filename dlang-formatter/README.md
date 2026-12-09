@@ -78,6 +78,21 @@ Format request example:
 | PORT | 8080 | HTTP listen port |
 | BIND_ADDRESS | 0.0.0.0 | Bind address |
 | DLANG_FORMATTER | dfmt | Formatter executable name/path |
+| FORMAT_TIMEOUT_SECONDS | 5 | Max seconds for one formatter process invocation |
+| MAX_SOURCE_BYTES | 262144 | Upper bound for source payload size |
+| MAX_FORMATTED_BYTES | 1048576 | Upper bound for formatter output size |
+| AUTH_MODE | none | `none` or `bearer` API/web write protection mode |
+| AUTH_BEARER_TOKEN | (empty) | Expected Bearer token when `AUTH_MODE=bearer` |
+| TENANT_MODE | optional | `optional` or `required` tenant header enforcement mode |
+| ALLOWED_TENANTS | (empty) | Comma-separated allow-list for `X-Tenant-Id` |
+
+## Security and tenancy
+
+- Protected API operations (when auth is enabled): `GET /v1/formatter/profiles`, `POST /v1/formatter/format`.
+- Protected HTML operations (when auth is enabled): `GET /`, `GET /format`, `POST /format`.
+- Use `AUTH_MODE=bearer` and `AUTH_BEARER_TOKEN=<token>` to enforce token auth.
+- Set `TENANT_MODE=required` to require `X-Tenant-Id` for protected operations.
+- Use `ALLOWED_TENANTS` to restrict accepted tenant IDs.
 
 ## Local run
 

@@ -7,7 +7,11 @@ import uim.infrastructure.dlang_formatter_service.application.usecases.format_so
 import uim.infrastructure.dlang_formatter_service.application.usecases.list_profiles :
     ListProfilesUseCase;
 import uim.infrastructure.dlang_formatter_service.domain.entities.format_result :
-    FormatResult;
+    FormatRequest, FormatResult, FormatterProfile;
+import uim.infrastructure.dlang_formatter_service.domain.ports.formatter.formatter_gateway :
+    IFormatterGateway;
+import uim.infrastructure.dlang_formatter_service.infrastructure.http.security.auth_guard :
+    AuthGuard;
 import uim.infrastructure.dlang_formatter_service.infrastructure.http.views.html_renderer :
     HtmlRenderer;
 import std.string : replace, split;
@@ -21,10 +25,12 @@ class WebController {
     private FormatSourceUseCase formatUseCase;
     private ListProfilesUseCase listProfilesUseCase;
     private HtmlRenderer renderer;
+    private AuthGuard authGuard;
 
-    this(FormatSourceUseCase formatUseCase, ListProfilesUseCase listProfilesUseCase) {
+    this(FormatSourceUseCase formatUseCase, ListProfilesUseCase listProfilesUseCase, AuthGuard authGuard) {
         this.formatUseCase = formatUseCase;
         this.listProfilesUseCase = listProfilesUseCase;
+        this.authGuard = authGuard;
         this.renderer = new HtmlRenderer();
     }
 
@@ -35,14 +41,26 @@ class WebController {
     }
 
     void home(HTTPServerRequest req, HTTPServerResponse res) {
+        if (!authGuard.authorizeWeb(req, res)) {
+            return;
+        }
+
         writeHtml(res, renderer.renderHome(listProfilesUseCase.execute()), HTTPStatus.ok);
     }
 
     void formatForm(HTTPServerRequest req, HTTPServerResponse res) {
+        if (!authGuard.authorizeWeb(req, res)) {
+            return;
+        }
+
         writeHtml(res, renderer.renderFormatForm(listProfilesUseCase.execute()), HTTPStatus.ok);
     }
 
     void formatSubmit(HTTPServerRequest req, HTTPServerResponse res) {
+        if (!authGuard.authorizeWeb(req, res)) {
+            return;
+        }
+
         try {
             auto form = parseForm(req.bodyReader.readAllUTF8());
             auto result = formatUseCase.execute(
@@ -92,4 +110,31 @@ class WebController {
     private void writeHtml(HTTPServerResponse res, string html, HTTPStatus status) {
         res.writeBody(html, cast(int) status, "text/html; charset=utf-8");
     }
+}
+
+unittest {
+    class DummyGateway : IFormatterGateway {
+        override FormatResult format(FormatRequest request, FormatterProfile profile) {
+            return FormatResult(
+                true,
+                0,
+                request.sourceCode,
+                "",
+                "",
+                profile.executable
+            );
+        }
+    }
+
+    auto profiles = [FormatterProfile("default", "dfmt", [])];
+    auto useCase = new FormatSourceUseCase(
+        new DummyGateway,
+        profiles
+    );
+    auto listProfiles = new ListProfilesUseCase(profiles);
+    auto controller = new WebController(useCase, listProfiles, new AuthGuard("none", "", "optional", ""));
+
+    auto parsed = controller.parseForm("sourceCode=module+main%3B&profile=default");
+    assert(parsed["sourceCode"] == "module main;");
+    assert(parsed["profile"] == "default");
 }

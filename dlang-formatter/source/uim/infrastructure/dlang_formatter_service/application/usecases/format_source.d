@@ -34,3 +34,45 @@ class FormatSourceUseCase {
         return formatterGateway.format(request, profiles[profileName]);
     }
 }
+
+unittest {
+    class DummyGateway : IFormatterGateway {
+        override FormatResult format(FormatRequest request, FormatterProfile profile) {
+            return FormatResult(
+                true,
+                0,
+                request.sourceCode,
+                "",
+                "",
+                profile.name
+            );
+        }
+    }
+
+    auto useCase = new FormatSourceUseCase(
+        new DummyGateway,
+        [FormatterProfile("default", "dfmt", [])]
+    );
+
+    auto ok = useCase.execute(FormatCommand("module x;", "", ""));
+    assert(ok.success);
+    assert(ok.command == "default");
+}
+
+unittest {
+    import std.exception : assertThrown;
+
+    class DummyGateway : IFormatterGateway {
+        override FormatResult format(FormatRequest request, FormatterProfile profile) {
+            return FormatResult(true, 0, request.sourceCode, "", "", profile.name);
+        }
+    }
+
+    auto useCase = new FormatSourceUseCase(
+        new DummyGateway,
+        [FormatterProfile("default", "dfmt", [])]
+    );
+
+    assertThrown!Exception(useCase.execute(FormatCommand("", "snippet.d", "default")));
+    assertThrown!Exception(useCase.execute(FormatCommand("module x;", "snippet.d", "missing")));
+}

@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ros-service-config
+  namespace: uim-ros
+data:
+  PORT: "8080"
+  BIND_ADDRESS: "0.0.0.0"
+  ROS_MIDDLEWARE: "simulated-dds"
+  ROS_DOMAIN_ID: "0"
+  AUTH_MODE: "none"
+  AUTH_BEARER_TOKEN: ""
+  TENANT_MODE: "optional"
+  ALLOWED_TENANTS: ""
